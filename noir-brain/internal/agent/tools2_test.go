@@ -2,12 +2,14 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ambil ToolDef dari DefaultTools berdasarkan nama.
@@ -23,13 +25,17 @@ func getTool(t *testing.T, name string) ToolDef {
 }
 
 func TestWaktuIDHariBenar(t *testing.T) {
-	// 2026-10-03 adalah Sabtu (bukan "Senin" literal seperti bug lama).
+	// Dulu hard-code "Sabtu, 3 Okt 2026" — tes tanggal-beku yang pasti gagal
+	// begitu tanggal berjalan (2 Des 2026: "Rabu, 2 Des 2026", benar menurut
+	// kalender). Harapan dihitung dari jam sekarang, format sama dengan waktuID.
+	now := time.Now()
+	want := fmt.Sprintf("%s, %d %s %d", hariID[now.Weekday()], now.Day(), bulanID[int(now.Month())-1], now.Year())
 	out, err := getTool(t, "waktu").Exec(context.Background(), `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out, "Sabtu, 3 Okt 2026") {
-		t.Fatalf("nama hari salah: %q", out)
+	if !strings.HasPrefix(out, want) {
+		t.Fatalf("nama hari salah: %q (mau prefix %q)", out, want)
 	}
 }
 
