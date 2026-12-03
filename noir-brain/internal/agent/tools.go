@@ -28,6 +28,12 @@ const (
 // ---------- helpers ----------
 
 func objSchema(props map[string]any, required ...string) map[string]any {
+	// required harus selalu array: "required": null ditolak validator skema
+	// upstream (HTTP 400 "None is not of type 'array'") sehingga semua
+	// chat agent gagal dan noir-web menjawab "otaknya lagi error".
+	if required == nil {
+		required = []string{}
+	}
 	return map[string]any{"type": "object", "properties": props, "required": required}
 }
 
