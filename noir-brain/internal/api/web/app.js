@@ -12,12 +12,30 @@
   let voices = [];
   let speakQueue = [];
   let speaking = false;
+  let modePerintah = false; // session-only, default mati tiap buka halaman
+  const modeBtn = document.getElementById('mode-btn');
 
   function setState(s, label) {
     state = s;
     body.dataset.state = s;
     if (label !== undefined) statusEl.textContent = label;
   }
+
+  /* ---------- Mode Perintah: ucapan jadi perintah Kantor, bukan obrolan ---------- */
+  function idleLabel() {
+    return modePerintah ? 'Mode Perintah aktif — yang lo omongin jadi perintah Kantor' : 'ketuk untuk bicara';
+  }
+  function setModePerintah(on) {
+    modePerintah = on;
+    body.dataset.mode = on ? 'perintah' : 'chat';
+    if (modeBtn) {
+      modeBtn.classList.toggle('on', on);
+      modeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      modeBtn.textContent = on ? 'Mode Perintah: AKTIF' : 'Mode Perintah';
+    }
+    if (state === 'idle') setState('idle', idleLabel());
+  }
+  if (modeBtn) modeBtn.addEventListener('click', () => setModePerintah(!modePerintah));
 
   /* ---------- TTS voices ---------- */
   function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
@@ -64,7 +82,7 @@
       case 'avatar_state':
         if (m.state === 'thinking') setState('thinking', 'berpikir…');
         else if (m.state === 'speaking' && m.text) speakText(m.text);
-        else if (m.state === 'idle' && !speaking) setState('idle', 'ketuk untuk bicara');
+        else if (m.state === 'idle' && !speaking) setState('idle', idleLabel());
         break;
       case 'token': /* streaming — diabaikan di web MVP */ break;
       case 'done': break;
@@ -83,7 +101,7 @@
     return parts.map(s => s.trim()).filter(Boolean);
   }
   function speakText(text) {
-    if (!('speechSynthesis' in window)) { send({ type: 'tts_done' }); setState('idle', 'ketuk untuk bicara'); return; }
+    if (!('speechSynthesis' in window)) { send({ type: 'tts_done' }); setState('idle', idleLabel()); return; }
     speechSynthesis.cancel();
     speakQueue = splitSentences(text);
     speaking = true;
@@ -164,9 +182,9 @@
   function finishListen(text) {
     stopRecog();
     text = (text || '').trim();
-    if (!text) { setState('idle', 'ketuk untuk bicara'); return; }
+    if (!text) { setState('idle', idleLabel()); return; }
     setState('thinking', '\u201c' + text + '\u201d');
-    send({ type: 'chat', text: text });
+    send(modePerintah ? { type: 'perintah', text: text } : { type: 'chat', text: text });
   }
 
   /* ---------- tap avatar ---------- */
@@ -174,10 +192,10 @@
     if (speaking) { // interupsi: potong omongan Noir
       speechSynthesis.cancel(); speaking = false; speakQueue = [];
       send({ type: 'interrupt' });
-      setState('idle', 'ketuk untuk bicara');
+      setState('idle', idleLabel());
       return;
     }
-    if (state === 'listening') { stopRecog(); setState('idle', 'ketuk untuk bicara'); return; }
+    if (state === 'listening') { stopRecog(); setState('idle', idleLabel()); return; }
     if (state === 'thinking') return;
     startListening();
   }

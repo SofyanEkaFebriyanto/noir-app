@@ -84,6 +84,19 @@ body[data-state="speaking"] .mouth span:nth-child(5) { animation-delay: .48s; }
 #hint { margin-top: 8px; font-size: 11px; color: #4a4f61; letter-spacing: .12em; }
 #hint a { color: #5a6080; text-decoration: none; }
 #hint a:hover { color: #888; text-decoration: underline; }
+/* Mode Perintah — toggle kirim ucapan ke Kantor AI */
+#mode-btn {
+  margin-top: 18px; padding: 10px 22px; border-radius: 999px;
+  border: 1px solid #2c3040; background: #12131a; color: #9aa0b4;
+  font: inherit; font-size: 13px; letter-spacing: .06em; cursor: pointer;
+  transition: background .2s, color .2s, border-color .2s, box-shadow .2s;
+}
+#mode-btn:hover { border-color: #4a4f61; color: #cfd2dc; }
+#mode-btn.on {
+  background: #e8b84b; border-color: #e8b84b; color: #1a1503;
+  font-weight: 600; box-shadow: 0 0 18px rgba(232,184,75,.35);
+}
+body[data-mode="perintah"] #status { color: #e8b84b; }
 /* F-14: toast sapaan proaktif */
 #ping-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; width: min(92vw, 420px); background: #16161f; border: 1px solid #3a3f55; border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 32px rgba(0,0,0,.55); z-index: 50; cursor: pointer; animation: ping-in .3s ease-out; }
 @keyframes ping-in { from { opacity: 0; transform: translateX(-50%) translateY(12px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }

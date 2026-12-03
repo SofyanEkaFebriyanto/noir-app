@@ -4,6 +4,7 @@
 //   Client → server:
 //     {"type":"hello","client":"noir-mobile/1.0"}
 //     {"type":"chat","text":"<transkrip STT>"}     <- teks dari STT, bukan ketikan
+//     {"type":"perintah","text":"<transkrip STT>"} <- mode Perintah: kirim ke Kantor AI, bukan LLM
 //     {"type":"tts_done"}                          <- app selesai membacakan
 //     {"type":"interrupt"}                         <- user memotong (barge-in)
 //     {"type":"history","limit":50}
@@ -20,8 +21,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"embed"
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -42,6 +46,50 @@ import (
 //
 //go:embed web
 var webFS embed.FS
+
+// kantorCommandsURL adalah endpoint antrean perintah Kantor AI v3.
+// Perintah suara Mode Perintah di-POST ke sini (server-to-server, tanpa CORS).
+var kantorCommandsURL = "https://sefy.my.id/kantorv3/api/commands"
+
+// kantorCommandResp adalah balasan POST /api/commands Kantor AI.
+type kantorCommandResp struct {
+	OK      bool `json:"ok"`
+	Command struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	} `json:"command"`
+}
+
+// submitKantorCommand mengirim satu teks perintah ke antrean Kantor AI.
+// Mengembalikan id perintah bila Kantor menjawab ok.
+func submitKantorCommand(ctx context.Context, text string) (string, error) {
+	body, err := json.Marshal(map[string]string{"text": text})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, kantorCommandsURL, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 20 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("kantor: HTTP %d", resp.StatusCode)
+	}
+	var out kantorCommandResp
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", err
+	}
+	if !out.OK {
+		return "", fmt.Errorf("kantor: ok=false")
+	}
+	return out.Command.ID, nil
+}
 
 // Deps adalah dependensi server.
 type Deps struct {
@@ -173,6 +221,8 @@ func (s *Server) handleWS(c *gin.Context) {
 			s.sendPendingPings(conn)
 		case "chat":
 			s.handleChat(conn, strings.TrimSpace(ev.Text))
+		case "perintah":
+			s.handlePerintah(conn, strings.TrimSpace(ev.Text))
 		case "tts_done":
 			conn.send(Event{Type: "avatar_state", State: "idle"})
 		case "interrupt":
@@ -245,6 +295,39 @@ func (s *Server) handleChat(conn *clientConn, text string) {
 				}
 			}
 		}()
+	}
+
+	conn.send(Event{Type: "done"})
+	// App yang membacakan via TTS per kalimat, lalu kirim tts_done.
+	conn.send(Event{Type: "avatar_state", State: "speaking", Text: answer})
+}
+
+// handlePerintah memproses satu transkrip suara dalam Mode Perintah: kirim
+// teks ke antrean Kantor AI (bukan ke LLM, tanpa simpan ke memori chat),
+// lalu balas konfirmasi suara. Gagal kirim = pesan error yang jujur.
+func (s *Server) handlePerintah(conn *clientConn, text string) {
+	if text == "" {
+		return
+	}
+	// Batas API Kantor: maks 2000 karakter.
+	if r := []rune(text); len(r) > 2000 {
+		text = string(r[:2000])
+	}
+
+	// Batalkan stream sebelumnya kalau ada (half-duplex guard, seperti chat).
+	s.cancelStream(conn)
+	conn.send(Event{Type: "avatar_state", State: "thinking"})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	id, err := submitKantorCommand(ctx, text)
+	var answer string
+	if err != nil {
+		log.Printf("perintah ke kantor gagal: %v", err)
+		answer = "Perintah gagal terkirim, coba lagi."
+	} else {
+		log.Printf("perintah terkirim ke kantor: %s", id)
+		answer = "Perintah diterima, lagi dikerjain."
 	}
 
 	conn.send(Event{Type: "done"})
