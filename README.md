@@ -55,3 +55,15 @@ Detail tiap komponen ada di README masing-masing folder.
 ## Privasi
 
 Audio **tidak pernah** dikirim ke server — STT jalan on-device di HP, yang dikirim hanya transkrip teks. Riwayat tersimpan lokal di STB (SQLite).
+
+## Contributing
+
+Contributions are welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md). Questions and ideas: [GitHub Discussions](https://github.com/SofyanEkaFebriyanto/noir-app/discussions).
+
+## Security
+
+Please report vulnerabilities privately — see [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
